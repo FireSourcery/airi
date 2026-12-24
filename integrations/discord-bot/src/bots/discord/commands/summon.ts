@@ -35,6 +35,7 @@ import { isSpeechConfigured, synthesizeSpeech, toSpokenReply } from '../../../pi
 import { openaiTranscribe } from '../../../pipelines/tts'
 import { convertOpusToWav } from '../../../utils/audio'
 import { AudioMonitor } from '../../../utils/audio-monitor'
+import { messagePrefixOf } from '../../../utils/message-prefix'
 import { OpusDecoder } from '../../../utils/opus'
 
 /** A speech recognizer writes a sound as a label, for example "(wind)", "[Music]", or "*sighs*". */
@@ -490,13 +491,25 @@ export class VoiceManager extends EventEmitter {
         const discordContext = {
           channelId,
           guildId,
-          guildMember: member,
+          guildName: member.guild.name,
+          guildMember: {
+            id: member.id,
+            displayName: member.displayName,
+            nickname: member.nickname ?? member.user.username,
+          },
         } satisfies Discord
 
         // A voice channel is its own scene. Without a binding, the reply joins the owner's private session.
         this.airiClient.send({
           type: 'input:text:voice',
-          data: { transcription: transcriptionText, discord: discordContext, overrides: { binding: `discord:channel:${channelId}` } },
+          data: {
+            transcription: transcriptionText,
+            discord: discordContext,
+            overrides: {
+              messagePrefix: messagePrefixOf(discordContext),
+              binding: `discord:channel:${channelId}`,
+            },
+          },
         })
       }
       if (state.transcriptionText.length) {

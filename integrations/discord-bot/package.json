@@ -25,6 +25,7 @@
     "@huggingface/transformers": "catalog:",
     "@moeru/std": "catalog:",
     "@proj-airi/audio": "workspace:^",
+    "@proj-airi/core-agent": "workspace:^",
     "@proj-airi/server-sdk": "workspace:^",
     "@proj-airi/server-shared": "workspace:^",
     "@snazzah/davey": "catalog:",

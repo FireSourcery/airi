@@ -1,0 +1,13 @@
+{
+  "name": "@proj-airi/airi-plugin-vrm-gestures",
+  "type": "module",
+  "version": "0.17.0",
+  "private": true,
+  "description": "Plays a gesture on a VRM character for each feeling",
+  "scripts": {
+    "test:run": "node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "three": "catalog:"
+  }
+}

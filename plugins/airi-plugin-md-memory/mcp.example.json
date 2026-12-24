@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "notes": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2.5.0",
+        "C:/path/to/character",
+        "--read-only-dir",
+        "C:/path/to/reference"
+      ]
+    }
+  }
+}

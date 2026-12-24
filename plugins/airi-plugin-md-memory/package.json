@@ -1,0 +1,10 @@
+{
+  "name": "@proj-airi/airi-plugin-md-memory",
+  "type": "module",
+  "version": "0.17.0",
+  "private": true,
+  "description": "Gives an AIRI character a folder of Markdown notes as its instructions and memory",
+  "scripts": {
+    "test:run": "node --test \"test/*.test.mjs\""
+  }
+}

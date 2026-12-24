@@ -1,0 +1,8 @@
+{
+  "root": ".",
+  "instructions": ["CLAUDE.md", "SOUL.md", "vault/MEMORY.md"],
+  "recent": { "folder": "vault/wiki/daily", "count": 2 },
+  "writable": ["vault/MEMORY.md", "vault/wiki"],
+  "skip": ["vault/raw"],
+  "reference": { "vault/Meta": "../path/to/Meta" }
+}

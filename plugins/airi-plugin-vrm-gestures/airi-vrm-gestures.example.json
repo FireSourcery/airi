@@ -1,0 +1,9 @@
+{
+  "motions": "motions",
+  "strength": 1,
+  "fadeIn": 0.4,
+  "fadeOut": 0.6,
+  "feelings": {
+    "awkward": { "file": "awkward.vrma", "face": { "awkward": 0.7 }, "fadeIn": 0.7 }
+  }
+}

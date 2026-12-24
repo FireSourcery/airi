@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 2,
+  "kind": "manifest.extension.airi.moeru.ai",
+  "id": "airi-plugin-voice-routing",
+  "version": "0.1.0",
+  "engines": { "airi": ">=0.17.0", "runtimes": ["electron"] },
+  "entrypoints": { "electron": "./index.mjs" },
+  "permissions": {}
+}

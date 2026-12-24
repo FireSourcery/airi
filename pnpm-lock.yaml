@@ -6516,6 +6516,8 @@ importers:
 
   plugins/airi-plugin-md-memory: {}
 
+  plugins/airi-plugin-voice-routing: {}
+
   plugins/airi-plugin-vrm-gestures:
     devDependencies:
       three:

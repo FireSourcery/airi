@@ -24,7 +24,7 @@ afterEach(async () => {
 })
 
 describe('swapBuild', () => {
-  const swap = () => swapBuild({ built: join(root, 'built'), appDir: join(root, 'app') })
+  const swap = () => swapBuild({ built: join(root, 'built'), appDir: join(root, 'app'), userData: join(root, 'data') })
 
   it('keeps only the last build beside the new one', async () => {
     for (const version of ['1', '2', '3']) {
@@ -37,11 +37,27 @@ describe('swapBuild', () => {
     expect(await readdir(root)).toEqual(['app'])
   })
 
-  it('leaves the app alone when there is no build', async () => {
+  it('keeps the data from before the last swap', async () => {
+    for (const version of ['1', '2']) {
+      await put('built/airi.exe', version)
+      await put(`data/chats/${version}`, version)
+      await swap()
+    }
+    await put('data/chats/3', '3')
+
+    expect(await readdir(join(root, 'app/previous-data/chats'))).toEqual(['1', '2'])
+    expect(await readdir(join(root, 'data/chats'))).toEqual(['1', '2', '3'])
+    expect(await readdir(join(root, 'app'))).toEqual(['current', 'previous', 'previous-data'])
+  })
+
+  it('leaves the app and the last data copy alone when there is no build', async () => {
     await put('app/current/airi.exe', '1')
+    await put('app/previous-data/chats/1', 'old')
+    await put('data/chats/1', 'new')
 
     await expect(swap()).rejects.toThrow('No build in')
     expect(await read('app/current/airi.exe')).toBe('1')
+    expect(await read('app/previous-data/chats/1')).toBe('old')
   })
 })
 

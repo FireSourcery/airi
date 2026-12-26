@@ -17,16 +17,28 @@ function git(cwd: string, ...args: string[]) {
 /**
  * Moves a finished build to `<appDir>/current` and keeps the build that was there in `<appDir>/previous`.
  *
+ * Also copies the user data to `<appDir>/previous-data`. A new build can change how the data is stored, so the old build
+ * needs the data from before the swap. AIRI must be closed.
+ *
  * If the build cannot move into place, the old build goes back to `current`, so the app directory always has a build
  * that starts.
  */
-export async function swapBuild(options: { built: string, appDir: string }) {
+export async function swapBuild(options: { built: string, appDir: string, userData: string }) {
   const current = join(options.appDir, 'current')
   const previous = join(options.appDir, 'previous')
+  const previousData = join(options.appDir, 'previous-data')
+  const newData = join(options.appDir, 'previous-data.new')
   if (!existsSync(options.built))
     throw new Error(`No build in ${options.built}.`)
 
   await mkdir(options.appDir, { recursive: true })
+
+  // The last copy stays until the swap is done, so it always matches the build in `previous`.
+  const hasData = existsSync(options.userData)
+  await rm(newData, { recursive: true, force: true })
+  if (hasData)
+    await cp(options.userData, newData, { recursive: true, preserveTimestamps: true })
+
   const replaces = existsSync(current)
   if (replaces) {
     await rm(previous, { recursive: true, force: true })
@@ -41,6 +53,11 @@ export async function swapBuild(options: { built: string, appDir: string }) {
       await rename(previous, current)
 
     throw error
+  }
+
+  if (hasData) {
+    await rm(previousData, { recursive: true, force: true })
+    await rename(newData, previousData)
   }
 }
 
@@ -124,13 +141,14 @@ async function main() {
   if (existsSync(join(userData, 'lockfile')))
     throw new Error('AIRI is open. Close it, then run this command again with --no-build.')
 
-  await swapBuild({ built: join(worktree, 'apps', 'stage-tamagotchi', 'dist', 'win-unpacked'), appDir })
+  await swapBuild({ built: join(worktree, 'apps', 'stage-tamagotchi', 'dist', 'win-unpacked'), appDir, userData })
   const extensions = await updateExtensions({
     pluginsDir: join(worktree, 'plugins'),
     installedDir: join(userData, 'extensions', 'v1'),
   })
 
   console.info(`AIRI is in ${join(appDir, 'current')}.`)
+  console.info(`The data from before the update is in ${join(appDir, 'previous-data')}.`)
   console.info(`Updated extensions: ${extensions.join(', ') || 'none'}.`)
 }
 

@@ -884,6 +884,9 @@ pages:
         title: Chat sessions
         description: Export or import saved chat sessions.
         export: Export chats
+        export_character: Character to export
+        export_all_characters: All characters
+        export_character_warning: This file holds the chats of one character. Importing it replaces the saved chats of every character.
         import: Import chats
         migrate: Import from another AI app
         delete: Delete all chat sessions

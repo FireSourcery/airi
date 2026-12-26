@@ -9,7 +9,8 @@ import { exportData, importData } from '@proj-airi/stage-ui/libs/data-transfer'
 import { CHAT_MIGRATION_FLAG } from '@proj-airi/stage-ui/libs/feature-flags'
 import { createChatSessionsExportAdapter, createChatSessionsImportAdapter } from '@proj-airi/stage-ui/services/data-transfer/chat-sessions'
 import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
-import { Button, DoubleCheckButton } from '@proj-airi/ui'
+import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import { Button, DoubleCheckButton, Select } from '@proj-airi/ui'
 import { computed, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -30,6 +31,14 @@ const migrationEnabled = computed(() => featureFlags.isEnabled(CHAT_MIGRATION_FL
 const { trackDataAction } = useAnalytics()
 const importFileInput = useTemplateRef<HTMLInputElement>('importFileInput')
 const importError = shallowRef('')
+const airiCardStore = useAiriCardStore()
+/** The picker value that exports the chats of every character. */
+const ALL_CHARACTERS = 'all'
+const exportCharacter = shallowRef(ALL_CHARACTERS)
+const exportCharacterOptions = computed(() => [
+  { label: t('settings.pages.data.sections.chats.export_all_characters'), value: ALL_CHARACTERS },
+  ...Array.from(airiCardStore.cards.entries(), ([id, card]) => ({ label: card.name || id, value: id })),
+])
 const {
   deleteAllChatSessions,
 } = useDataMaintenance()
@@ -41,11 +50,12 @@ function triggerImportPicker() {
 
 async function triggerExport() {
   try {
-    const { blob } = await exportData(createChatSessionsExportAdapter())
+    const characterId = exportCharacter.value === ALL_CHARACTERS ? undefined : exportCharacter.value
+    const { blob } = await exportData(createChatSessionsExportAdapter(characterId))
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `airi-chat-sessions-${new Date().toISOString()}.json`
+    anchor.download = `airi-chat-sessions-${characterId ? `${characterId}-` : ''}${new Date().toISOString()}.json`
     anchor.click()
     URL.revokeObjectURL(url)
     trackDataAction({ action: 'chats_exported' })
@@ -102,6 +112,12 @@ async function handleImport(event: Event) {
       </div>
       <div :class="['ml-auto flex flex-col items-end gap-2']">
         <div :class="['flex flex-wrap justify-end gap-2']">
+          <Select
+            v-model="exportCharacter"
+            :options="exportCharacterOptions"
+            :aria-label="t('settings.pages.data.sections.chats.export_character')"
+            :class="['w-48']"
+          />
           <Button :aria-label="t('settings.pages.data.sections.chats.export')" @click="triggerExport">
             {{ t('settings.pages.data.actions.export') }}
           </Button>
@@ -123,6 +139,9 @@ async function handleImport(event: Event) {
         </DoubleCheckButton>
       </div>
     </div>
+    <p v-if="exportCharacter !== ALL_CHARACTERS" :class="['mt-2 text-sm text-neutral-600 dark:text-neutral-400']">
+      {{ t('settings.pages.data.sections.chats.export_character_warning') }}
+    </p>
     <input ref="importFileInput" type="file" accept="application/json" :class="['hidden']" @change="handleImport">
     <p v-if="importError" :class="['text-sm text-red-500']">
       {{ importError }}

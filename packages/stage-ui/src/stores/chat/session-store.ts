@@ -2634,7 +2634,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     })
   }
 
-  async function exportSessions(): Promise<ChatSessionsExport> {
+  /** Exports the chats of one character, or of every character without `characterId`. */
+  async function exportSessions(characterId?: string): Promise<ChatSessionsExport> {
     if (!ready.value)
       await initialize()
 
@@ -2646,8 +2647,14 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       }
     }
 
+    const exportedIndex = cloneDeep(index.value)
+    if (characterId) {
+      const selected = exportedIndex.characters[characterId]
+      exportedIndex.characters = selected ? { [characterId]: selected } : {}
+    }
+
     const sessions: Record<string, ChatSessionRecord> = {}
-    for (const character of Object.values(index.value.characters)) {
+    for (const character of Object.values(exportedIndex.characters)) {
       for (const sessionId of Object.keys(character.sessions)) {
         // An export leaves the device, so it carries the bytes of each image and recording in place of asset references.
         const stored = await chatSessionsRepo.getSession(sessionId)
@@ -2664,7 +2671,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
 
     return {
       format: 'chat-sessions-index:v1',
-      index: cloneDeep(index.value),
+      index: exportedIndex,
       sessions: cloneDeep(sessions),
     }
   }

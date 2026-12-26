@@ -21,29 +21,6 @@ The root lint command runs Oxlint and ESLint. Their rule handoff is explicit, in
 Desktop builds download model artifacts. They need network access and space for downloads, unpacked assets, and output.
 Keep download caches and generated assets separate from frozen experiment evidence.
 
-## Run your own build on Windows
-
-Use this command to run AIRI from a source checkout without an installer.
-From the repository root, commit your changes, then run:
-
-```sh
-pnpm -F @proj-airi/stage-tamagotchi update-local-app
-```
-
-The command does these steps:
-
-1. It checks out the current commit in the worktree `.worktrees/build`. Uncommitted changes are not in the build.
-2. It installs the dependencies and builds the app there, with updates off.
-3. It moves the build to `current` in the app directory, and keeps the last build in `previous`.
-4. It updates the extensions from `plugins/` that AIRI already has. It keeps each `instance.json`.
-
-The default app directory is next to the repository and has its name with `-app` at the end. Use `--app-dir <dir>` to change it.
-Start `current/airi.exe`. It uses the same data directory as an installed AIRI.
-
-Steps 3 and 4 need AIRI closed. If AIRI is open, the command keeps the build and stops.
-Close AIRI, then add `--no-build` to the command to do only those steps.
-To go back to the last build, close AIRI and exchange the `current` and `previous` directories.
-
 ## Global Push to Talk
 
 Each chat window reports the session that its composer shows. A fullscreen panel withdraws its session when another surface covers it.

@@ -85,7 +85,7 @@ function build(options: { worktree: string, commit: string }) {
 }
 
 /**
- * Builds a commit in its own worktree and replaces the local app with the build.
+ * Builds a commit in its own worktree and replaces the local app with the build. `README.fork.md` tells how to use it.
  *
  * Call stack:
  *

@@ -50,12 +50,12 @@ const chatSessionsSchema = v.strictObject({
   })),
 })
 
-/** Creates an adapter for the existing chat session export format. */
-export function createChatSessionsExportAdapter(): DataExportAdapter<ChatSessionsExport> {
+/** Creates an adapter for the existing chat session export format. With `characterId`, it exports only that character. */
+export function createChatSessionsExportAdapter(characterId?: string): DataExportAdapter<ChatSessionsExport> {
   const store = useChatSessionStore()
 
   return {
-    read: async () => await store.exportSessions(),
+    read: async () => await store.exportSessions(characterId),
     encode: async value => new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }),
   }
 }

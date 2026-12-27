@@ -166,3 +166,23 @@ test('wings: a cue sets how solid the coolest parts of the wing are', () => {
   assert.match(material.fragmentShader, /uniform float opacity;/)
   assert.match(material.fragmentShader, /clamp\(opacity \+ heat, 0\.0, 1\.0\)/)
 })
+
+test('a mis-shaped number in a cue falls back: nothing throws, and no uniform or place is left undefined', () => {
+  const whole = value => value?.isTexture || (value !== undefined && value !== null && [value].flat().every(x => Number.isFinite(x)))
+  const check = (effect, odd) => {
+    effect.update(2)
+    for (const { material, geometry } of drawn(effect)) {
+      for (const [name, { value }] of Object.entries(material.uniforms)) assert.ok(whole(value), `uniform ${name} with ${JSON.stringify(odd)}`)
+      assert.ok([...geometry.getAttribute('position').array].every(Number.isFinite), `places with ${JSON.stringify(odd)}`)
+    }
+    assert.ok(effect.object.position.toArray().every(Number.isFinite) && effect.object.scale.toArray().every(Number.isFinite), `placing with ${JSON.stringify(odd)}`)
+    effect.dispose()
+  }
+  for (const odd of [{ colors: ['#ff6a1a', '#fff1c9'] }, { colors: 'red' }, { colors: [1, 2, 3] }, { colors: ['#zzz', null, '#fff'] }, { scroll: 0.7 }, { scroll: null }, { scroll: ['a'] }, { opacity: 'x' }, { size: 'big' }, { offset: 3 }, { clips: 'beat' }, { layers: 'add' }, { fade: 5 }, { fade: { from: 'now' } }]) check(wings({ ...WINGS, ...odd }, asset(), textures()), odd)
+  for (const odd of [{ count: -1 }, { count: 'many' }, { count: 2.5 }, { spread: 1 }, { drift: null }, { drift: [1] }, { colors: [] }, { colors: 'red' }, { life: 0 }, { life: 'long' }, { size: null }, { pull: 'x' }, { seed: 'a' }, { offset: 'here' }]) check(embers({ ...EMBERS, ...odd }), odd)
+  for (const odd of [{ color: 123 }, { color: '#12' }, { size: 'big' }, { strength: null }, { ease: -1 }, { offset: [1] }]) check(glow({ ...GLOW, ...odd }), odd)
+  // Two colors on a wing keep their places: the edge and the middle. The core is the fire's own.
+  const [{ material: { uniforms } }] = drawn(wings({ ...WINGS, colors: ['#000000', '#ffffff'] }, asset(), textures()))
+  assert.deepEqual([uniforms.edge.value, uniforms.mid.value], [[0, 0, 0], [1, 1, 1]])
+  assert.equal(uniforms.core.value.length, 3)
+})

@@ -40,7 +40,7 @@
 
   /** How far the hips are from their rest place at a moment, for a model of this size. */
   function lift({ height, times, values }, seconds, like) {
-    const [i, next, t] = between(times, seconds), size = (model.humanoid.normalizedRestPose?.hips?.position?.[1] ?? height) / height, side = turned() ? -size : size
+    const [i, next, t] = between(times, seconds), size = height > 0 ? (model.humanoid.normalizedRestPose?.hips?.position?.[1] ?? height) / height : 1, side = turned() ? -size : size
     const one = k => values[i * 3 + k] + (values[next * 3 + k] - values[i * 3 + k]) * t
     return like.clone().set(one(0) * side, one(1) * size, one(2) * side)
   }
@@ -56,13 +56,24 @@
 
   /** The three.js classes the effects are built from, borrowed from what her scene holds. Nothing, when one is missing. */
   function threeOf(vrm) {
-    let skinned
-    vrm.scene?.traverse((part) => { if (!skinned && part.isSkinnedMesh && part.geometry?.index) skinned = part })
-    if (!skinned) return
-    const material = [skinned.material].flat()[0], texture = Object.values(material?.uniforms ?? {}).map(uniform => uniform?.value).find(value => value?.isTexture) ?? material?.map
+    let skinned, shader, texture
+    vrm.scene?.traverse((part) => {
+      if (!skinned && part.isSkinnedMesh && part.geometry?.index) skinned = part
+      // Her body may be drawn with a plain material: any shader material and any texture in her scene will do.
+      for (const material of [part.material].flat().filter(Boolean)) {
+        if (material.isShaderMaterial) shader ??= material
+        texture ??= Object.values(material.uniforms ?? {}).map(uniform => uniform?.value).find(value => value?.isTexture) ?? (material.map?.isTexture ? material.map : undefined)
+      }
+    })
+    if (!skinned || !shader || !texture) return
     const events = made(skinned, 1), from = (thing, place) => made(thing, place, events)
-    const T = { Object3D: from(skinned, 1), Mesh: from(skinned, 2), SkinnedMesh: from(skinned, 3), Bone: from(skinned.skeleton?.bones[0], 2), Skeleton: from(skinned.skeleton, 1), BufferGeometry: from(skinned.geometry, 1), BufferAttribute: from(skinned.geometry.index, 1), ShaderMaterial: from(material, 2), Texture: from(texture, 1) }
-    return Object.values(T).every(Boolean) ? T : undefined
+    const T = { Object3D: from(skinned, 1), Mesh: from(skinned, 2), SkinnedMesh: from(skinned, 3), Bone: from(skinned.skeleton?.bones[0], 2), Skeleton: from(skinned.skeleton, 1), BufferGeometry: from(skinned.geometry, 1), BufferAttribute: from(skinned.geometry.index, 1), ShaderMaterial: from(shader, 2), Texture: from(texture, 1) }
+    // What was found is tried before it is trusted: each class must make the thing it is taken for.
+    try {
+      return new T.Object3D().isObject3D && new T.Mesh().isMesh && new T.SkinnedMesh().isSkinnedMesh && new T.Bone().isBone && Array.isArray(new T.Skeleton([]).bones) && new T.BufferGeometry().isBufferGeometry
+        && new T.BufferAttribute(new Float32Array(3), 3).isBufferAttribute && new T.ShaderMaterial().isShaderMaterial && new T.Texture().isTexture ? T : undefined
+    }
+    catch { /* A class is missing or is something else. Then there is no fire. */ }
   }
 
   /** An asset's pictures as textures. Nothing, while one of them is not decoded. */
@@ -92,15 +103,23 @@
     const asset = ability.assets?.[cue.asset], pictured = cue.kind === 'wings' ? textured(asset) : {}
     if (!pictured) return
     const effect = cue.kind === 'wings' ? makers.wings(cue, asset, pictured) : makers[cue.kind](cue)
-    anchor.add(effect.object)
-    return { effect, anchor }
+    // The models of VRM 0 face the other way, so what hangs on one is turned half round with it.
+    let hung = effect.object
+    if (turned()) {
+      hung = new three.Object3D()
+      hung.rotation.y = Math.PI
+      hung.add(effect.object)
+    }
+    anchor.add(hung)
+    return { effect, anchor, hung }
   }
 
   function wipe(cue) {
-    const { effect, anchor } = drawn.get(cue) ?? {}
+    const { effect, anchor, hung } = drawn.get(cue) ?? {}
     drawn.delete(cue)
-    anchor?.remove(effect.object)
-    effect?.dispose()
+    anchor?.remove(hung)
+    try { effect?.dispose() }
+    catch { /* What it held goes with it. */ }
   }
 
   const back = seconds => ({ strength: 0, fadeIn: seconds, fadeOut: seconds, face: {}, motion: { duration: seconds, bones: {} } })
@@ -203,8 +222,16 @@
     for (const cue of playing.casting ? gesture.cues ?? [] : []) {
       const live = seconds >= cue.from && seconds < cue.to
       if (!live) { if (drawn.get(cue)) wipe(cue); continue }
-      if (!drawn.has(cue)) drawn.set(cue, draw(cue, gesture))
-      drawn.get(cue)?.effect.update(seconds)
+      // One effect's fault costs that effect alone: the cast and the gestures go on.
+      try {
+        if (!drawn.has(cue)) drawn.set(cue, draw(cue, gesture))
+        drawn.get(cue)?.effect.update(seconds)
+      }
+      catch (error) {
+        wipe(cue)
+        drawn.set(cue, undefined)
+        once(`a cue is left out: ${cue.kind} (${error.message})`)
+      }
     }
   }
 

@@ -691,3 +691,88 @@ test('threeOf finds the classes in a scene with a skinned mesh', () => {
   assert.equal(page.script.threeOf({ scene: new Object3D() }), undefined)
   assert.equal(page.script.threeOf({}), undefined)
 })
+
+// A model whose body is drawn with a plain material, as some VRMs are. Only another mesh, if any, has a shader material.
+function plain(withShader) {
+  const it = body()
+  it.scene.traverse((part) => { if (part.isSkinnedMesh) part.material = new THREE.MeshBasicMaterial() })
+  class Toon extends THREE.ShaderMaterial {}
+  if (withShader) it.scene.add(new THREE.Mesh(new THREE.BufferGeometry(), new Toon({ uniforms: { map: { value: new THREE.Texture() } } })))
+  return it
+}
+
+test('threeOf takes the shader class from any material that is one, and gives nothing without one', () => {
+  const page = casting(), T = page.script.threeOf(plain(true))
+  for (const name of CLASSES) assert.equal(T[name], THREE[name], name)
+  assert.equal(page.script.threeOf(plain(false)), undefined)
+})
+
+test('a cue whose effect throws is left out by name, and the cast and the gestures go on', async () => {
+  const flames = fire()
+  const effects = (T) => {
+    const made = flames.effects(T)
+    return { ...made, glow: () => { throw new Error('bad glow') }, embers: (cue) => { const it = made.embers(cue); it.update = (seconds) => { if (seconds > 0.3) throw new Error('bad embers') }; return it } }
+  }
+  const page = seen(casting({ vrm: body(), abilities: { flame }, effects, decode: pictured }))
+  await settled()
+  page.script.cast('flame')
+  page.frames(1)
+  assert.deepEqual(kinds(flames.made), ['embers', 'wings'])
+  assert.deepEqual(flames.made.map(it => it.disposed), [1, 0])
+  same(page.bone('leftUpperArm'), ARM)
+  assert.deepEqual(page.logs.filter(line => /left out|are off/.test(line)).sort(), ['a cue is left out: embers (bad embers)', 'a cue is left out: glow (bad glow)'])
+  page.frames(1.1)
+  assert.deepEqual(flames.made.map(it => it.disposed), [1, 1])
+  page.feel('sad')
+  page.frames(1)
+  same(page.bone('leftUpperArm'), turn([0, 1, 0], 40))
+})
+
+test('on a VRM 0 model an effect is turned half round, as the model is', async () => {
+  const { page, made, on } = await burning({ vrm: Object.assign(body(), { meta: { metaVersion: '0' } }), ability: { ...flame, cues: [SPARKS] } })
+  page.frames(0.3)
+  const [holder] = on('upperChest')
+  assert.equal(made[0].object.parent, holder)
+  assert.notEqual(holder, made[0].object)
+  same(holder.quaternion, turn([0, 1, 0], 180))
+  page.frames(0.4)
+  assert.deepEqual([on('upperChest').length, made[0].disposed], [0, 1])
+})
+
+test('a motion whose hips rest at height 0 moves them as they are, and never to nowhere', () => {
+  const page = seen(casting({ abilities: { wings: { ...wings, motion: { duration: 2, bones: {}, hips: { height: 0, times: [0], values: [0, 0.15, 0] } } } } }))
+  page.vrm.humanoid.normalizedRestPose = { hips: { position: [0, 0.9, 0] } }
+  page.script.cast('wings')
+  page.frames(1)
+  assert.ok(Math.abs(page.hips().y - 0.15) < 1e-6, `${page.hips().y}`)
+  page.frames(1.1)
+  assert.equal(page.hips().y, 0)
+})
+
+test('a whole cast with the real effects leaves nothing behind, whatever kind of VRM she is', async () => {
+  const { readAsset } = await import('../extension/asset.mjs'), { strip } = await import('./strip.mjs')
+  const real = (0, eval)(readFileSync(new URL('../extension/effects.js', import.meta.url), 'utf8')), wing = readAsset(strip())
+  wing.materials.core.noise = 'shape'
+  const ability = { ...wings, assets: { 'wings.glb': wing }, cues: [
+    { ...EYE, size: 0.05, color: '#ff8a2a', strength: 0.8, ease: 0.2 },
+    { ...SPARKS, count: 12, size: 0.02, life: 0.2, spread: [1, 1, 1], drift: [0, -0.2, 0], pull: 1, colors: ['#ff6a1a', '#fff1c9'], seed: 1 },
+    { ...FEATHERS, layers: { core: 'add' }, colors: ['#8a0f14', '#ff6a1a', '#fff1c9'], scroll: [0, 0.7], clips: [{ clip: 'open', from: 0.5, to: 1 }], fade: { from: 1.5, to: 2 } },
+  ] }
+  for (const [kind, vrm] of [['VRM 1', body()], ['VRM 0', Object.assign(body(), { meta: { metaVersion: '0' } })], ['a plain body', plain(true)]]) {
+    const page = seen(casting({ vrm, abilities: { flame: ability }, effects: real, decode: pictured }))
+    await settled()
+    const hung = () => Object.values(vrm.humanoid.normalizedHumanBones).reduce((sum, { node }) => { let n = 0; node.traverse(() => n++); return sum + n - 1 }, 0)
+    assert.equal(hung(), 0, kind)
+    assert.deepEqual(page.script.cast('flame'), { ok: true, seconds: 2 }, kind)
+    page.frames(0.3)
+    assert.ok(hung() >= 4, `${kind}: the eye glow and the embers hang on her, with ${hung()} parts`)
+    page.frames(0.5)
+    assert.ok(hung() >= 6, `${kind}: the wing hangs on her, with ${hung()} parts`)
+    page.frames(1.3)
+    assert.equal(hung(), 0, kind)
+    assert.deepEqual(page.logs.filter(line => /are off|left out|without fire/.test(line)), [], kind)
+    page.feel('sad')
+    page.frames(1)
+    same(page.bone('leftUpperArm'), turn([0, 1, 0], 40))
+  }
+})

@@ -81,7 +81,9 @@ An ability is a folder named after it, inside the `abilities` folder:
 | `motion.vrma` | Its body motion, which may move the hips |
 | An asset, such as `wings.glb` | What a cue draws: a glTF file with meshes, bones, clips and pictures |
 
-The character casts one with the chat tool `cast_ability`, which lists each ability with what it shows.
+The character casts one with the chat tool `cast_ability`, which lists each ability with what it shows. The folder's name is the ability's name, and she may write it loosely: `Ember Wings` casts `ember_wings`.
+
+A path in an ability file starts at the ability's own folder. It may lead to another folder, so several abilities can share one motion or one asset: `"motion": "../flame_wings/motion.vrma"`.
 
 | When | What happens |
 |---|---|
@@ -105,7 +107,7 @@ It is plain data with no term of AIRI or three.js in it: lengths in meters, time
 
 ### Cues
 
-Every cue has a `kind`, a time `from` and `to`, the `bone` it hangs on, and an `offset` from that bone. A cue for `upperChest` moves to the chest on a model without that bone. Any other missing bone leaves the cue out.
+Every cue has a `kind`, a time `from` and `to`, the `bone` it hangs on, and an `offset` from that bone. A number that is missing, or is not a number, takes its usual value. An effect that still fails is left out and named in the log, and the cast plays on. A cue for `upperChest` moves to the chest on a model without that bone. Any other missing bone leaves the cue out.
 
 | Kind | Draws | Its numbers |
 |---|---|---|
@@ -135,8 +137,8 @@ A motion is only missed when the settings name it with `file`. Without that, a f
 
 ## Limits
 
-- **It uses an unofficial way in.** AIRI's extension kit can't reach the model, so the extension adds a script to AIRI's page. It uses `setVrmFrameHook` on the stage and the `llm-streaming-control` store. Built for 0.16.2, and 0.17.0 still has both. An update that renames either turns the gestures off. AIRI itself keeps working.
-- **Effects are built from AIRI's own three.js,** whose classes the extension finds in the character's scene. An update of AIRI can break that. Then a cast plays its motion without its effects.
+- **It uses an unofficial way in.** AIRI's extension kit can't reach the model, so the extension adds a script to AIRI's page. It uses `setVrmFrameHook` on the stage and the `llm-streaming-control` store. Built for 0.16.2; 0.17.1 still has both. An update that renames either turns the gestures off. AIRI itself keeps working.
+- **Effects are built from AIRI's own three.js,** whose classes the extension finds in the character's scene. They need a skinned mesh, a shader material and a texture somewhere in that scene, which a VRM with MToon materials has. Without them, or after an update of AIRI that changes three.js, a cast plays its motion without its effects.
 - **The cast tool uses AIRI's tool kit,** the official way, and asks for that permission.
 - **It reads the feelings, not the chat,** and sends nothing out.
 - **The motions and abilities reach every VRM character in AIRI,** not only the one the folder is for.

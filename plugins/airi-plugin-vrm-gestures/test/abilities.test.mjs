@@ -114,3 +114,12 @@ test('a motion in an ability folder never becomes a feeling', async (t) => {
   const { feelings, problems } = await loadGestures(file)
   assert.deepEqual([feelings, problems], [{}, []])
 })
+
+test('an abilities setting that is not a folder name is one problem, and nothing throws', async (t) => {
+  for (const abilities of [5, null, ['abilities'], {}]) {
+    const { abilities: found, problems } = await character(t, { abilities })
+    assert.deepEqual(found, {})
+    assert.equal(problems.length, 1)
+    assert.match(problems[0], /abilities must name a folder/)
+  }
+})

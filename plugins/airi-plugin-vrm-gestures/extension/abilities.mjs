@@ -50,6 +50,10 @@ export async function loadAbilities(configFile) {
   const note = typeof config.castNote === 'string' ? config.castNote : ''
   if (config.castNote !== undefined && !note) problems.push(`castNote must be text, not ${said(config.castNote)}`)
   if (config.abilities === undefined) return { abilities, note, problems }
+  if (typeof config.abilities !== 'string' || !config.abilities) {
+    problems.push(`abilities must name a folder, not ${said(config.abilities)}`)
+    return { abilities, note, problems }
+  }
   const root = resolve(dirname(configFile), config.abilities)
   const folders = await readdir(root, { withFileTypes: true }).catch((error) => {
     problems.push(`The abilities folder could not be read: ${root} (${why(error)})`)

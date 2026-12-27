@@ -61,3 +61,12 @@ test('a fault while asking is an answer, not a throw', async () => {
   const { tool: broken } = castTool({ abilities, note: '' }, async () => { throw new Error('the windows are gone') })
   assert.deepEqual(await broken.execute({ name: 'flame_wings' }), { cast: false, why: 'no VRM on the stage' })
 })
+
+test('a folder name that is not lower snake case can still be cast, by its own name or loosely', async () => {
+  for (const folder of ['flame-wings', 'FlameWings', 'Flame Wings']) {
+    const asked = [], { tool: made } = castTool({ abilities: { [folder]: { shows: 'Wings.', seconds: 2 } }, note: '' }, async (code) => { asked.push(code); return [{ ok: true, seconds: 2 }] })
+    assert.deepEqual(await made.execute({ name: folder }), { cast: true, ability: folder, seconds: 2 })
+    assert.deepEqual(await made.execute({ name: ` ${folder.toUpperCase()} ` }), { cast: true, ability: folder, seconds: 2 })
+    assert.deepEqual(asked, Array.from({ length: 2 }, () => `window.__airiGestures?.cast(${JSON.stringify(folder)})`))
+  }
+})

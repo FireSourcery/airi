@@ -11,15 +11,19 @@
   const FIRE = ['#8a0f14', '#ff6a1a', '#fff1c9']
 
   const clamp = x => Math.min(1, Math.max(0, x))
+  // A cue's numbers come from a file a person wrote. A number that is missing or is not one takes its usual value:
+  // an effect must never throw in AIRI's frame, nor hand three.js something it cannot draw.
+  const number = (value, usual, least = -Infinity) => Number.isFinite(value) && value >= least ? value : usual
+  const several = (value, usual) => usual.map((one, i) => Number.isFinite(value?.[i]) ? value[i] : one)
   /** A hex color as linear red, green and blue, which is what a shader counts in. */
-  const color = hex => [1, 3, 5].map((i) => {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+  const color = (hex, usual) => [1, 3, 5].map((i) => {
+    const c = Number.parseInt((typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex) ? hex : usual).slice(i, i + 2), 16) / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
   const material = (vertexShader, fragmentShader, uniforms, more) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: BOTH_SIDES, ...more })
   const numbers = (Kind, list, width) => new T.BufferAttribute(new Kind(list), width)
-  function placed(object, { offset = [0, 0, 0] }, size = 1) {
-    object.position.set(...offset)
+  function placed(object, { offset }, size = 1) {
+    object.position.set(...several(offset, [0, 0, 0]))
     object.scale.setScalar(size)
     return object
   }
@@ -70,8 +74,11 @@
 
   /** A wing asset: its meshes on its skeleton, playing the clip of the moment, with a flame scrolling over it. */
   function wings(cue, asset, textures) {
-    const { size = 1, layers = {}, colors = FIRE, scroll = [0, 0.5], clips = [], fade, opacity = 0.35 } = cue
-    const object = new T.Object3D(), [edge, mid, core] = colors.map(color)
+    const size = number(cue.size, 1), opacity = number(cue.opacity, 0.35, 0), scroll = several(cue.scroll, [0, 0.5]), layers = cue.layers ?? {}
+    const clips = (Array.isArray(cue.clips) ? cue.clips : []).filter(clip => Number.isFinite(clip?.from) && clip.to > clip.from)
+    const fade = Number.isFinite(cue.fade?.from) && cue.fade.to > cue.fade.from ? cue.fade : undefined
+    // Three colors, from the edge to the core. One that is missing is the fire's own.
+    const object = new T.Object3D(), [edge, mid, core] = FIRE.map((usual, i) => color(Array.isArray(cue.colors) ? cue.colors[i] : undefined, usual))
     const bones = asset.bones.map(({ name, position, rotation, scale }) => {
       const bone = new T.Bone()
       bone.name = name
@@ -194,8 +201,9 @@
 
   /** Embers, born one after another inside a box. An ember's place follows from its age alone, so nothing is kept between frames. */
   function embers(cue) {
-    const { from, to, count = 40, size = 0.012, life = 1, spread = [0.5, 0.5, 0.5], drift = [0, 0, 0], pull = 0, colors = FIRE, seed = 1 } = cue
-    const random = seeded(seed), mesh = squares(count, EMBER_FRAGMENT, { size: { value: size }, cool: { value: color(colors[0]) }, hot: { value: color(colors.at(-1)) } }, COVERS)
+    const from = number(cue.from, 0), to = number(cue.to, from), count = Math.floor(number(cue.count, 40, 0)), size = number(cue.size, 0.012, 0), life = number(cue.life, 1, 1e-3), pull = number(cue.pull, 0)
+    const spread = several(cue.spread, [0.5, 0.5, 0.5]), drift = several(cue.drift, [0, 0, 0]), colors = Array.isArray(cue.colors) ? cue.colors : []
+    const random = seeded(number(cue.seed, 1)), mesh = squares(count, EMBER_FRAGMENT, { size: { value: size }, cool: { value: color(colors[0], FIRE[1]) }, hot: { value: color(colors.at(-1), FIRE[2]) } }, COVERS)
     const born = Array.from({ length: count }, (_, i) => ({ at: from + Math.max(0, to - life - from) * (count > 1 ? i / (count - 1) : 0), place: spread.map(side => (random() - 0.5) * side), speed: 0.6 + 0.8 * random() }))
     const places = mesh.geometry.getAttribute('position'), ages = mesh.geometry.getAttribute('age'), object = placed(new T.Object3D(), cue)
     object.add(mesh)
@@ -216,8 +224,8 @@
 
   /** A soft round light, such as in an eye. It shows through what is in front of it, as a glow from inside does. */
   function glow(cue) {
-    const { from, to, size = 0.05, color: tint = '#ff8a2a', strength = 1, ease = 0.3 } = cue
-    const mesh = squares(1, GLOW_FRAGMENT, { size: { value: size }, tint: { value: color(tint) }, strength: { value: 0 } }, { ...ADDS, depthTest: false }), object = placed(new T.Object3D(), cue)
+    const from = number(cue.from, 0), to = number(cue.to, from), size = number(cue.size, 0.05, 0), strength = number(cue.strength, 1, 0), ease = number(cue.ease, 0.3, 0)
+    const mesh = squares(1, GLOW_FRAGMENT, { size: { value: size }, tint: { value: color(cue.color, '#ff8a2a') }, strength: { value: 0 } }, { ...ADDS, depthTest: false }), object = placed(new T.Object3D(), cue)
     object.add(mesh)
     const update = (seconds) => { mesh.material.uniforms.strength.value = strength * clamp(Math.min(seconds - from, to - seconds) / Math.max(ease, 1e-6)) }
     return { object, update, dispose: freed(mesh) }

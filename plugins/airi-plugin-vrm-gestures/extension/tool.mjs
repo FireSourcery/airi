@@ -12,8 +12,9 @@ export function castTool({ abilities, note }, run) {
     inputSchema: { type: 'object', properties: { name: { type: 'string', enum: names, description: 'The ability to cast' } }, required: ['name'] },
     // A refused cast is an answer the model can act on, so it returns rather than throws.
     async execute(input) {
-      const name = loose(input?.name)
-      if (!Object.hasOwn(abilities, name)) return { cast: false, why: 'no such ability', abilities: names }
+      // She may write a name loosely. It is matched the same way, and the folder's own name is what is cast.
+      const asked = loose(input?.name), name = names.find(known => loose(known) === asked)
+      if (name === undefined) return { cast: false, why: 'no such ability', abilities: names }
       const answers = await run(`window.__airiGestures?.cast(${JSON.stringify(name)})`).then(all => all.filter(answer => answer && typeof answer === 'object'), () => [])
       const took = answers.find(answer => answer.ok)
       if (took) return { cast: true, ability: name, seconds: took.seconds }

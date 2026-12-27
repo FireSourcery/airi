@@ -5,5 +5,7 @@
   "fadeOut": 0.6,
   "feelings": {
     "awkward": { "file": "awkward.vrma", "face": { "awkward": 0.7 }, "fadeIn": 0.7 }
-  }
+  },
+  "abilities": "abilities",
+  "castNote": "Cast rarely: when asked, or at a moment that earns it."
 }

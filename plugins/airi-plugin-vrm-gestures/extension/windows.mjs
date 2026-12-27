@@ -1,12 +1,12 @@
-// Puts a script into each of AIRI's windows, now and after every load, and passes on what it says.
+// Puts a script into each of AIRI's windows, now and after every load, passes on what it says, and asks it things.
 import { ADDED } from './layers.mjs'
 
 const MARK = '[airi-plugin-vrm-gestures] ', READY_WITHIN = 120_000
 const NOT_READY = 'not ready after 2 minutes: no window of AIRI has both a VRM on its stage and the feeling signal. That is normal for another kind of model. With a VRM, an update of AIRI may have renamed something this extension uses'
 
-/** `script` is { start, stop }, two pieces of code for the page. Returns a function that ends it all. */
+/** `script` is { start, stop }, two pieces of code for the page. Returns { end, run }: end stops it all, and run asks every window. */
 export function watchWindows({ app, webContents }, { start, stop }, log) {
-  const ends = new Set(), late = setTimeout(() => log(NOT_READY), READY_WITHIN)
+  const ends = new Set(), open = new Set(), late = setTimeout(() => log(NOT_READY), READY_WITHIN)
   late.unref()
   function watch(contents) {
     if (contents.getType() !== 'window') return
@@ -17,22 +17,29 @@ export function watchWindows({ app, webContents }, { start, stop }, log) {
       if (line.startsWith('ready')) clearTimeout(late)
       log(line)
     }
-    const end = () => { contents.off('did-finish-load', run); contents.off('console-message', said); contents.off('destroyed', end); ends.delete(finish) }
+    const end = () => { contents.off('did-finish-load', run); contents.off('console-message', said); contents.off('destroyed', end); ends.delete(finish); open.delete(contents) }
     const finish = () => { end(); if (!contents.isDestroyed()) contents.executeJavaScript(stop).catch(() => {}) }
     contents.on('did-finish-load', run)
     contents.on('console-message', said)
     contents.on('destroyed', end)
     ends.add(finish)
+    open.add(contents)
     if (!contents.isLoadingMainFrame()) run()
   }
   const created = (_event, contents) => watch(contents)
   app.on('web-contents-created', created)
   webContents.getAllWebContents().forEach(watch)
-  return () => { clearTimeout(late); app.off('web-contents-created', created); [...ends].forEach(finish => finish()) }
+  /** Runs code in every window that is still there. Resolves with what each said in time: a window that hangs must not hold up the others. */
+  const run = (code, within = 1000) => Promise.all([...open].filter(contents => !contents.isDestroyed()).map(contents => new Promise((resolve) => {
+    const slow = setTimeout(resolve, within)
+    slow.unref()
+    Promise.resolve().then(() => contents.executeJavaScript(code)).then(resolve, () => resolve()).finally(() => clearTimeout(slow))
+  }))).then(answers => answers.filter(answer => answer !== undefined))
+  return { run, end: () => { clearTimeout(late); app.off('web-contents-created', created); [...ends].forEach(finish => finish()) } }
 }
 
-/** The code that starts and stops page.js with these gestures. */
-export function pageScript(source, gestures) {
+/** The code that starts and stops page.js with these gestures and abilities. `effects` is the source of effects.js. */
+export function pageScript(source, effects, gestures, abilities) {
   const stop = 'window.__airiGestures?.stop(); delete window.__airiGestures'
-  return { stop, start: `${stop}; window.__airiGestures = (${source.trim()})(${JSON.stringify(gestures)}, { added: ${JSON.stringify(ADDED)}, document, now: () => performance.now(), setInterval: (...a) => setInterval(...a), clearInterval: id => clearInterval(id), log: line => console.warn('${MARK}' + line) }); 0` }
+  return { stop, start: `${stop}; window.__airiGestures = (${source.trim()})(${JSON.stringify(gestures)}, ${JSON.stringify(abilities)}, { added: ${JSON.stringify(ADDED)}, document, now: () => performance.now(), setInterval: (...a) => setInterval(...a), clearInterval: id => clearInterval(id), log: line => console.warn('${MARK}' + line), effects: (${effects.trim()}), decode: image => createImageBitmap(new Blob([Uint8Array.from(atob(image.base64), letter => letter.charCodeAt(0))], { type: image.mime })) }); 0` }
 }

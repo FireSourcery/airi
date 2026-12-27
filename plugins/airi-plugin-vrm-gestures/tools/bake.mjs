@@ -29,7 +29,7 @@ export function readSkeleton(bytes, THREE) {
   })
 }
 
-/** What a pose can do with the figure. Angles are in degrees, points in meters from the upper chest. */
+/** What a pose can do with the figure. Angles are in degrees. Points are in meters: an arm's from the upper chest, a leg's from where the hips rest. */
 function figure(bones, THREE) {
   const nodes = new Map(bones.map(({ name }) => [name, new THREE.Object3D()]))
   const root = new THREE.Object3D()
@@ -43,7 +43,22 @@ function figure(bones, THREE) {
     node.quaternion.copy(above.clone().invert().multiply(new THREE.Quaternion().setFromUnitVectors(now, direction)).multiply(above).multiply(node.quaternion))
     node.updateMatrixWorld(true)
   }
-  return { nodes, rig: {
+  /** Puts the end of a limb of two bones on a place in the world, bent toward `out`: two-bone inverse kinematics. */
+  const limb = (upper, lower, end, to, out) => {
+    const way = to.clone().sub(upper.getWorldPosition(new THREE.Vector3()))
+    const a = lower.position.length(), b = end.position.length(), far = Math.min(way.length(), (a + b) * 0.999)
+    way.normalize()
+    out.addScaledVector(way, -out.dot(way)).normalize()
+    const cos = (a * a + far * far - b * b) / (2 * a * far)
+    const bend = way.clone().multiplyScalar(a * cos).addScaledVector(out, a * Math.sqrt(Math.max(0, 1 - cos * cos)))
+    aim(upper, lower.position, bend.clone().normalize())
+    aim(lower, end.position, way.clone().multiplyScalar(far).sub(bend).normalize())
+  }
+  root.updateMatrixWorld(true)
+  const hips = nodes.get('hips'), home = hips.position.clone()
+  const stood = side => nodes.get(`${side}Foot`).getWorldPosition(new THREE.Vector3())
+  const feet = { left: stood('left'), right: stood('right') }
+  return { nodes, raised: () => hips.position.clone().sub(home).toArray(), height: home.y, rig: {
     turn,
     torso: (x, y, z) => share(trunk, x, y, z),
     head: (x, y, z) => share({ neck: 0.4, head: 0.6 }, x, y, z),
@@ -51,31 +66,33 @@ function figure(bones, THREE) {
     /** Sets a hand's turn from the forearm. */
     hand: (side, x, y, z) => { nodes.get(`${side}Hand`).quaternion.identity(); turn(`${side}Hand`, x, y, z) },
     curl: (side, angle) => { for (const finger of ['Index', 'Middle', 'Ring', 'Little']) for (const joint of ['Proximal', 'Intermediate', 'Distal']) turn(`${side}${finger}${joint}`, 0, 0, side === 'left' ? -angle : angle) },
-    /** Puts the wrist on a point, with the elbow toward `elbow`: two-bone inverse kinematics. */
+    /** Puts the wrist on a point, with the elbow toward `elbow`. */
     reach: (side, point, elbow) => {
-      const upper = nodes.get(`${side}UpperArm`), lower = nodes.get(`${side}LowerArm`), hand = nodes.get(`${side}Hand`)
       root.updateMatrixWorld(true)
-      const from = upper.getWorldPosition(new THREE.Vector3()), way = top.localToWorld(new THREE.Vector3(...point)).sub(from)
-      const a = lower.position.length(), b = hand.position.length(), far = Math.min(way.length(), (a + b) * 0.999)
-      way.normalize()
-      const out = new THREE.Vector3(...elbow).applyQuaternion(top.getWorldQuaternion(new THREE.Quaternion()))
-      out.addScaledVector(way, -out.dot(way)).normalize()
-      const cos = (a * a + far * far - b * b) / (2 * a * far)
-      const bend = way.clone().multiplyScalar(a * cos).addScaledVector(out, a * Math.sqrt(Math.max(0, 1 - cos * cos)))
-      aim(upper, lower.position, bend.clone().normalize())
-      aim(lower, hand.position, way.clone().multiplyScalar(far).sub(bend).normalize())
+      limb(nodes.get(`${side}UpperArm`), nodes.get(`${side}LowerArm`), nodes.get(`${side}Hand`), top.localToWorld(new THREE.Vector3(...point)), new THREE.Vector3(...elbow).applyQuaternion(top.getWorldQuaternion(new THREE.Quaternion())))
+    },
+    /** Moves the hips this far from where they rest. The idle loop's own hip movement is added when it plays. */
+    raise: (x, y, z) => { hips.position.set(home.x + x, home.y + y, home.z + z) },
+    /** Puts the ankle on a point, with the knee toward `knee` and the sole level. Without a point the foot stays where it stands at rest. Call it after `raise`. */
+    plant: (side, point, knee = [0, 0, 1]) => {
+      const lower = nodes.get(`${side}LowerLeg`), foot = nodes.get(`${side}Foot`)
+      root.updateMatrixWorld(true)
+      limb(nodes.get(`${side}UpperLeg`), lower, foot, point ? home.clone().add(new THREE.Vector3(...point)) : feet[side].clone(), new THREE.Vector3(...knee))
+      foot.quaternion.copy(lower.getWorldQuaternion(new THREE.Quaternion()).invert())
     },
   } }
 }
 
 /** One motion. `over` is the idle loop it will play on: its first pose is where every pose starts from. */
 export function bake(bones, { seconds, pose }, THREE, over) {
-  const { nodes, rig } = figure(bones, THREE), start = name => new THREE.Quaternion().fromArray(over?.bones[name]?.values ?? [0, 0, 0, 1]).normalize()
+  const { nodes, rig, raised, height } = figure(bones, THREE), lifts = [], start = name => new THREE.Quaternion().fromArray(over?.bones[name]?.values ?? [0, 0, 0, 1]).normalize()
   const times = Array.from({ length: Math.round(seconds * KEYS_PER_SECOND) + 1 }, (_, i) => i / KEYS_PER_SECOND), keys = new Map([...nodes.keys()].map(name => [name, []]))
   times[times.length - 1] = seconds
   for (const s of times) {
     for (const [name, node] of nodes) node.quaternion.copy(start(name))
+    rig.raise(0, 0, 0)
     pose(rig, s)
+    lifts.push(...raised())
     for (const [name, node] of nodes) keys.get(name).push(ADDED.includes(name) ? node.quaternion.clone().multiply(start(name).invert()) : node.quaternion.clone())
   }
   const motion = { duration: seconds, bones: {} }
@@ -85,6 +102,7 @@ export function bake(bones, { seconds, pose }, THREE, over) {
     const still = turns.every(q => q.angleTo(turns[0]) < STILL)
     motion.bones[name] = { times: still ? [0, seconds] : times, values: (still ? [turns[0], turns[0]] : turns).flatMap(q => q.toArray()) }
   }
+  if (lifts.some(x => Math.abs(x) > STILL)) motion.hips = { height, times, values: lifts }
   return motion
 }
 

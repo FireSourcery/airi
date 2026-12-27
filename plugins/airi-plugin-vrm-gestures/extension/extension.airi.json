@@ -2,8 +2,11 @@
   "manifestVersion": 2,
   "kind": "manifest.extension.airi.moeru.ai",
   "id": "airi-plugin-vrm-gestures",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "engines": { "airi": ">=0.16.2", "runtimes": ["electron"] },
   "entrypoints": { "electron": "./index.mjs" },
-  "permissions": {}
+  "permissions": {
+    "apis": [{ "key": "kit.tool", "actions": ["invoke"], "reason": "Adds the tool that casts the character's abilities" }]
+  },
+  "kits": { "uses": [{ "id": "kit.tool", "version": "^1.0.0" }] }
 }

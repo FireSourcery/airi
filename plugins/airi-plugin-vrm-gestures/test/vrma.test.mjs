@@ -55,6 +55,40 @@ test('a stepped motion holds each pose until the next', () => {
   assert.deepEqual(values, [0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0])
 })
 
+const FIGURE = [{ name: 'hips', parent: null, position: [0, 0.9, 0] }, { name: 'head', parent: 'hips', position: [0, 0.5, 0] }]
+
+test('a motion\'s hip movement survives writing and reading', () => {
+  const motion = { duration: 1, bones: {}, hips: { height: 0.9, times: [0, 0.5, 1], values: [0, 0, 0, 0, 0.15, 0, 0, 0, 0] } }
+  const back = readVrma(writeVrma(motion, FIGURE))
+  assert.equal(back.duration, 1)
+  near([back.hips.height], [0.9])
+  near(back.hips.times, motion.hips.times)
+  near(back.hips.values, motion.hips.values)
+})
+
+// The hips hang under a node of twice the size, as exporters write them.
+const moved = keys => glb({
+  asset: { version: '2.0' },
+  extensions: { VRMC_vrm_animation: { specVersion: '1.0', humanoid: { humanBones: { hips: { node: 1 } } } } },
+  nodes: [{ children: [1], scale: [2, 2, 2] }, { translation: [0, 0.45, 0] }],
+  bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 8 }, { buffer: 0, byteOffset: 8, byteLength: 24 }],
+  accessors: [{ bufferView: 0, componentType: 5126, count: 2, type: 'SCALAR' }, { bufferView: 1, componentType: 5126, count: 2, type: 'VEC3' }],
+  animations: [{ channels: [{ sampler: 0, target: { node: 1, path: 'translation' } }], samplers: [{ input: 0, output: 1 }] }],
+}, new Float32Array([0, 1, ...keys]))
+
+test('hips under a scaled node are read in meters', () => {
+  const { hips, duration } = readVrma(moved([0, 0.45, 0, 0, 0.5, 0]))
+  assert.equal(duration, 1)
+  near([hips.height], [0.9])
+  near(hips.times, [0, 1])
+  near(hips.values, [0, 0, 0, 0, 0.1, 0])
+})
+
+test('a motion that keeps the hips still has no hips', () => {
+  assert.equal(readVrma(moved([0, 0.45, 0, 0, 0.45, 0])).hips, undefined)
+  assert.equal(readVrma(writeVrma({ duration: 1, bones: { head: { times: [0, 1], values: [0, 0, 0, 1, 0, 0, 0, 1] } } }, FIGURE)).hips, undefined)
+})
+
 test('a file that is not a VRM animation is refused', () => {
   assert.throws(() => readVrma(glb({ asset: { version: '2.0' } }, new Float32Array(1))), /VRMC_vrm_animation/)
   assert.throws(() => readVrma(new Uint8Array(10)), /VRMC_vrm_animation/)

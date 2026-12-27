@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.17.0",
   "private": true,
-  "description": "Plays a gesture on a VRM character for each feeling",
+  "description": "Plays a gesture on a VRM character for each feeling, and the abilities she casts",
   "scripts": {
     "test:run": "node --test \"test/*.test.mjs\""
   },

@@ -776,3 +776,17 @@ test('a whole cast with the real effects leaves nothing behind, whatever kind of
     same(page.bone('leftUpperArm'), turn([0, 1, 0], 40))
   }
 })
+
+test('a picture that two abilities share is decoded once, and both draw with it', async () => {
+  const flames = fire(), decoded = []
+  const page = seen(casting({ vrm: body(), abilities: { flame, again: { ...flame, cues: [FEATHERS] } }, effects: T => flames.effects(T), decode: (image) => { decoded.push(image); return pictured(image) } }))
+  await settled()
+  assert.deepEqual(decoded, [WING.images.shape, WING.images.noise])
+  page.script.cast('flame')
+  page.frames(2.1)
+  page.script.cast('again')
+  page.frames(0.6)
+  const [first, second] = flames.made.filter(it => it.kind === 'wings')
+  assert.equal(first.textures.shape, second.textures.shape)
+  assert.ok(second.textures.shape.isTexture)
+})

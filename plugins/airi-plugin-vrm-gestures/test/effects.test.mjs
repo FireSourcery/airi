@@ -186,3 +186,38 @@ test('a mis-shaped number in a cue falls back: nothing throws, and no uniform or
   assert.deepEqual([uniforms.edge.value, uniforms.mid.value], [[0, 0, 0], [1, 1, 1]])
   assert.equal(uniforms.core.value.length, 3)
 })
+
+// A wing whose core is a painted, solid model, with its glow layer beside it.
+function painted() {
+  const it = asset(), pictures = { ...textures(), paint: new THREE.Texture() }
+  it.materials.core = { shape: 'paint', noise: 'noise' }
+  return { it, pictures, effect: wings({ ...WINGS, layers: { core: 'solid', edge: 'add' } }, it, pictures) }
+}
+
+test('wings: a solid layer is drawn in true color with depth, and nothing shows through it', () => {
+  const { effect } = painted(), [solid, glowing] = drawn(effect).map(mesh => mesh.material)
+  assert.deepEqual([solid.transparent, solid.depthWrite, solid.depthTest, solid.side, solid.blending], [false, true, true, THREE.DoubleSide, THREE.NormalBlending])
+  assert.deepEqual([glowing.transparent, glowing.depthWrite], [true, false])
+  assert.deepEqual(drawn(effect).map(mesh => mesh.visible), [true, true])
+  // It has no alpha to fade with, so it breaks up by leaving pixels out.
+  assert.match(solid.fragmentShader, /discard;/)
+  assert.doesNotMatch(glowing.fragmentShader, /discard;/)
+})
+
+test('wings: a solid layer\'s picture is read as color, and a heat picture stays plain numbers', () => {
+  const { pictures } = painted()
+  assert.equal(pictures.paint.colorSpace, THREE.SRGBColorSpace)
+  assert.ok(pictures.paint.version > 0, 'the painting is marked for upload again')
+  assert.equal(pictures.shape.colorSpace, THREE.NoColorSpace)
+})
+
+test('wings: a solid layer follows the cast\'s clock and its fade as the others do', () => {
+  const { effect } = painted(), [{ material: { uniforms } }] = drawn(effect)
+  for (const [seconds, fade] of [[1, 1], [3.95, 0.5], [4.5, 0]]) {
+    effect.update(seconds)
+    close(uniforms.fade.value, fade)
+    assert.equal(uniforms.time.value, seconds)
+  }
+  assert.equal(uniforms.paint.value?.isTexture, true)
+  assert.equal(uniforms.noise.value?.isTexture, true)
+})

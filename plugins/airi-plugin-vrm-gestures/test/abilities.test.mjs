@@ -123,3 +123,16 @@ test('an abilities setting that is not a folder name is one problem, and nothing
     assert.match(problems[0], /abilities must name a folder/)
   }
 })
+
+test('an asset that two abilities name is read once, and is one thing for both', async (t) => {
+  const { shows, seconds, phases } = FLAME, cue = { ...WINGS, asset: '../shared/wings.glb' }
+  const { abilities, problems } = await character(t, { abilities: 'abilities' }, {
+    shared: { 'wings.glb': strip(), 'motion.vrma': rise },
+    clap: { 'ability.json': { shows, seconds, phases, motion: '../shared/motion.vrma', cues: [cue] } },
+    uppercut: { 'ability.json': { shows, seconds, phases, motion: '../shared/motion.vrma', cues: [cue] } },
+  })
+  assert.deepEqual(problems, [])
+  assert.deepEqual(Object.keys(abilities), ['clap', 'uppercut'])
+  assert.equal(abilities.clap.assets['../shared/wings.glb'], abilities.uppercut.assets['../shared/wings.glb'])
+  assert.equal(abilities.clap.assets['../shared/wings.glb'].bones.length, 2)
+})

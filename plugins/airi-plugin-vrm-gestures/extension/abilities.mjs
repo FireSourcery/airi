@@ -8,8 +8,8 @@ const KINDS = ['wings', 'embers', 'glow'], FADES = { fadeIn: 0.4, fadeOut: 0.6 }
 const said = value => JSON.stringify(value) ?? 'nothing'
 const why = error => error.code ?? error.message
 
-/** One ability from its folder and its file. A fault that stops it from playing throws; a lesser one goes to `say`. */
-async function ability(folder, file, say) {
+/** One ability from its folder and its file. A fault that stops it from playing throws; a lesser one goes to `say`. `read` holds the assets read so far, by path. */
+async function ability(folder, file, say, read) {
   const { shows, seconds } = file
   if (typeof shows !== 'string' || !shows.trim()) throw new Error(`shows must say what the ability shows, not ${said(shows)}`)
   if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`seconds must be a number above 0, not ${said(seconds)}`)
@@ -34,7 +34,10 @@ async function ability(folder, file, say) {
     if (cue.kind === 'wings') {
       if (typeof cue.asset !== 'string') { out(`its asset must name a file in the folder, not ${said(cue.asset)}`); continue }
       try {
-        assets[cue.asset] ??= readAsset(await readFile(join(folder, cue.asset)))
+        // An asset that several abilities name is read once, and is one thing for all of them.
+        const path = resolve(folder, cue.asset)
+        if (!read.has(path)) read.set(path, readAsset(await readFile(path)))
+        assets[cue.asset] = read.get(path)
       }
       catch (error) { out(`its asset ${cue.asset} could not be read (${why(error)})`); continue }
     }
@@ -46,7 +49,7 @@ async function ability(folder, file, say) {
 
 /** Every ability the page can play, the note on when to cast, and one line for each thing that could not be used. */
 export async function loadAbilities(configFile) {
-  const config = JSON.parse(await readFile(configFile, 'utf8')), problems = [], abilities = {}
+  const config = JSON.parse(await readFile(configFile, 'utf8')), problems = [], abilities = {}, read = new Map()
   const note = typeof config.castNote === 'string' ? config.castNote : ''
   if (config.castNote !== undefined && !note) problems.push(`castNote must be text, not ${said(config.castNote)}`)
   if (config.abilities === undefined) return { abilities, note, problems }
@@ -64,7 +67,7 @@ export async function loadAbilities(configFile) {
     // A folder without an ability file is not an ability.
     if (text === undefined) continue
     try {
-      abilities[name] = await ability(folder, JSON.parse(text), line => problems.push(`${name}: ${line}`))
+      abilities[name] = await ability(folder, JSON.parse(text), line => problems.push(`${name}: ${line}`), read)
     }
     catch (error) {
       problems.push(`${name}: left out, ${error.message}`)

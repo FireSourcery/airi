@@ -125,3 +125,15 @@ test('the real page and effects sources start together, with a character\'s abil
   run(script.stop)
   assert.equal(window.__airiGestures, undefined)
 })
+
+test('an asset that two abilities share goes into the page once, and is one thing there', () => {
+  const wing = { bones: [], marker: 'only-once-in-the-page' }, other = { marker: 'another-wing' }
+  const abilities = { clap: { seconds: 3, assets: { 'wings.glb': wing } }, uppercut: { seconds: 3, assets: { '../clap/wings.glb': wing, 'more.glb': other } }, hop: { seconds: 1 } }
+  const script = pageScript('(function (gestures, abilities) { window.got = abilities; return { stop() {} } })', '(function () {})', {}, abilities)
+  assert.equal(script.start.split('only-once-in-the-page').length - 1, 1)
+  const window = {}
+  new Function('window', 'document', script.start)(window, {})
+  assert.deepEqual(window.got, abilities)
+  assert.equal(window.got.clap.assets['wings.glb'], window.got.uppercut.assets['../clap/wings.glb'])
+  assert.notEqual(window.got.uppercut.assets['more.glb'], window.got.clap.assets['wings.glb'])
+})

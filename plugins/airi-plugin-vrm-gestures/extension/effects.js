@@ -8,6 +8,8 @@
   // What covers blends in as usual. What adds light adds to the color alone and leaves the alpha as it is: the stage
   // is a see-through window, and alpha raised there would lay a grey veil over a light desktop.
   const COVERS = { blending: NORMAL }, ADDS = { blending: CUSTOM, blendSrc: SOURCE_ALPHA, blendDst: ONE, blendSrcAlpha: ZERO, blendDstAlpha: ONE }
+  // What is solid is drawn as her own body is: nothing shows through it, and it hides what is behind it.
+  const SOLID = { blending: NORMAL, transparent: false, depthWrite: true }, COLOR = 'srgb'
   const FIRE = ['#8a0f14', '#ff6a1a', '#fff1c9']
 
   const clamp = x => Math.min(1, Math.max(0, x))
@@ -39,8 +41,10 @@
     #include <common>
     #include <skinning_pars_vertex>
     varying vec2 vUv;
+    varying vec2 vPlace;
     void main() {
       vUv = uv;
+      vPlace = position.xy;
       #include <skinbase_vertex>
       #include <begin_vertex>
       #include <skinning_vertex>
@@ -69,6 +73,28 @@
       float left = smoothstep(gone - 0.2, gone, lick * 0.5 + heat * 0.5);
       // The hottest parts are solid. The coolest are as solid as the cue says, so a dark wing still shows over a light ground.
       gl_FragColor = vec4(lit, form.a * clamp(opacity + heat, 0.0, 1.0) * left);
+      #include <colorspace_fragment>
+    }`
+
+  // A painted model: its picture is its true color. It still burns, with a flicker over its painting.
+  const SOLID_FRAGMENT = `
+    uniform sampler2D paint;
+    uniform sampler2D noise;
+    uniform vec3 core;
+    uniform vec2 scroll;
+    uniform float time;
+    uniform float fade;
+    varying vec2 vUv;
+    varying vec2 vPlace;
+    void main() {
+      // The flicker lies over the wing by where a point is on it, not by its place in the picture: a painted model's
+      // picture is cut into many small islands.
+      float lick = texture2D(noise, vPlace * 1.3 - scroll * time).r * texture2D(noise, vPlace * 2.1 - scroll * time * 1.6 + 0.37).r * 2.0;
+      // It has no alpha to fade with. As it fades, the noise leaves more and more of it out, and what goes next glows.
+      float left = lick * 0.6 + 0.2 - (1.0 - fade) * 1.25;
+      if (left < 0.0) discard;
+      vec3 lit = texture2D(paint, vUv).rgb * (0.8 + 0.4 * lick);
+      gl_FragColor = vec4(mix(lit, core, (1.0 - smoothstep(0.0, 0.06, left)) * step(fade, 0.999)), 1.0);
       #include <colorspace_fragment>
     }`
 
@@ -101,8 +127,14 @@
       }
       geometry.setIndex(numbers(corners > 65535 ? Uint32Array : Uint16Array, indices, 1))
       if (textures[noise]) textures[noise].wrapS = textures[noise].wrapT = REPEAT
-      const adds = layers[name] === 'add', uniforms = { shape: { value: textures[shape] }, noise: { value: textures[noise] }, edge: { value: edge }, mid: { value: mid }, core: { value: core }, scroll: { value: scroll }, time: { value: 0 }, fade: { value: 1 }, opacity: { value: opacity } }
-      const mesh = new (joints ? T.SkinnedMesh : T.Mesh)(geometry, material(FLAME_VERTEX, FLAME_FRAGMENT, uniforms, adds ? ADDS : COVERS))
+      const adds = layers[name] === 'add', solid = layers[name] === 'solid', shared = { noise: { value: textures[noise] }, core: { value: core }, scroll: { value: scroll }, time: { value: 0 }, fade: { value: 1 } }
+      // A solid layer's picture is color, and is read as color. Any other layer's is heat and coverage: plain numbers.
+      if (solid && textures[shape] && textures[shape].colorSpace !== COLOR) {
+        textures[shape].colorSpace = COLOR
+        textures[shape].needsUpdate = true
+      }
+      const uniforms = solid ? { ...shared, paint: { value: textures[shape] } } : { ...shared, shape: { value: textures[shape] }, edge: { value: edge }, mid: { value: mid }, opacity: { value: opacity } }
+      const mesh = new (joints ? T.SkinnedMesh : T.Mesh)(geometry, material(FLAME_VERTEX, solid ? SOLID_FRAGMENT : FLAME_FRAGMENT, uniforms, solid ? SOLID : adds ? ADDS : COVERS))
       // A layer that adds light is drawn over the one that covers. A wing is never culled: its bones move it.
       mesh.renderOrder = adds ? 1 : 0
       mesh.frustumCulled = false

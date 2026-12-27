@@ -41,5 +41,10 @@ export function watchWindows({ app, webContents }, { start, stop }, log) {
 /** The code that starts and stops page.js with these gestures and abilities. `effects` is the source of effects.js. */
 export function pageScript(source, effects, gestures, abilities) {
   const stop = 'window.__airiGestures?.stop(); delete window.__airiGestures'
-  return { stop, start: `${stop}; window.__airiGestures = (${source.trim()})(${JSON.stringify(gestures)}, ${JSON.stringify(abilities)}, { added: ${JSON.stringify(ADDED)}, document, now: () => performance.now(), setInterval: (...a) => setInterval(...a), clearInterval: id => clearInterval(id), log: line => console.warn('${MARK}' + line), effects: (${effects.trim()}), decode: image => createImageBitmap(new Blob([Uint8Array.from(atob(image.base64), letter => letter.charCodeAt(0))], { type: image.mime })) }); 0` }
+  // An asset that several abilities share goes into the page once: each ability holds its place in a list, and the
+  // page puts the asset itself back there.
+  const shared = [], place = asset => shared.includes(asset) ? shared.indexOf(asset) : shared.push(asset) - 1
+  const light = Object.fromEntries(Object.entries(abilities).map(([name, ability]) => [name, ability.assets ? { ...ability, assets: Object.fromEntries(Object.entries(ability.assets).map(([file, asset]) => [file, place(asset)])) } : ability]))
+  const whole = `((abilities, shared) => { for (const { assets = {} } of Object.values(abilities)) for (const file of Object.keys(assets)) assets[file] = shared[assets[file]]; return abilities })(${JSON.stringify(light)}, ${JSON.stringify(shared)})`
+  return { stop, start: `${stop}; window.__airiGestures = (${source.trim()})(${JSON.stringify(gestures)}, ${whole}, { added: ${JSON.stringify(ADDED)}, document, now: () => performance.now(), setInterval: (...a) => setInterval(...a), clearInterval: id => clearInterval(id), log: line => console.warn('${MARK}' + line), effects: (${effects.trim()}), decode: image => createImageBitmap(new Blob([Uint8Array.from(atob(image.base64), letter => letter.charCodeAt(0))], { type: image.mime })) }); 0` }
 }

@@ -270,10 +270,13 @@
     if (!ready && stage && unsubscribe) { ready = true; log('ready on AIRI\'s stage') }
   }
 
-  // Every picture of an ability's assets is decoded once, when the script starts.
+  // Every picture of an ability's assets is decoded once, when the script starts. Abilities may share an asset.
+  const decoding = new Set()
   for (const [name, { assets }] of Object.entries(decode ? abilities : {})) {
     for (const [file, asset] of Object.entries(assets ?? {})) {
       for (const [as, image] of Object.entries(asset.images ?? {})) {
+        if (decoding.has(image)) continue
+        decoding.add(image)
         Promise.resolve(image).then(decode).then(picture => off ? picture?.close?.() : pictures.set(image, picture), error => log(`${name}: the picture ${as} of ${file} could not be shown (${error.message})`))
       }
     }

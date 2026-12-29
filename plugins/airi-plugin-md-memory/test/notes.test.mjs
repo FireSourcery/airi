@@ -178,6 +178,44 @@ test('leaves skipped folders of a reference folder out until one is named', asyn
   assert.deepEqual((await notes.list({ folder: 'Firmware/External' })).notes, ['Firmware/External/sdk/main.c'])
 })
 
+test('reads a dot folder in `unhide` once it is named, and no other', async () => {
+  const code = join(base, 'code')
+  for (const folder of ['src', '.claude/memory', '.claude/worktrees/copy', '.claude/.git', '.vscode'])
+    await mkdir(join(code, folder), { recursive: true })
+  await writeFile(join(code, 'src/main.c'), 'torque')
+  await writeFile(join(code, '.claude/memory/a.md'), 'torque')
+  await writeFile(join(code, '.claude/worktrees/copy/main.c'), 'torque')
+  await writeFile(join(code, '.claude/.git/config.md'), 'torque')
+  await writeFile(join(code, '.vscode/settings.json'), 'torque')
+  const config = { root, instructions: [], writable: [], reference: { Firmware: code }, skip: ['Firmware/.claude/worktrees'] }
+  await assert.rejects((await openNotes(config)).read({ path: 'Firmware/.claude/memory/a.md' }), /not allowed/)
+  notes = await openNotes({ ...config, unhide: ['Firmware/.claude'] })
+  const path = 'Firmware/.claude/memory/a.md'
+  assert.deepEqual(await notes.read({ path }), { path, text: 'torque' })
+  assert.deepEqual((await notes.list({ folder: 'Firmware/.claude' })).notes, [path])
+  assert.deepEqual((await notes.search({ query: 'torque', folder: 'Firmware' })).results.map(r => r.path), ['Firmware/src/main.c'])
+  assert.ok(notes.leftOut.includes('Firmware/.claude'))
+  for (const hidden of ['Firmware/.claude/.git/config.md', 'Firmware/.vscode/settings.json', '.git/config.md'])
+    await assert.rejects(notes.read({ path: hidden }), /not allowed/, hidden)
+})
+
+test('never writes in a dot folder', async () => {
+  await mkdir(join(root, 'vault/.claude'))
+  await writeFile(join(root, 'vault/.claude/CLAUDE.md'), 'rules')
+  notes = await openNotes({ root, instructions: [], writable: ['vault'], unhide: ['vault/.claude'] })
+  assert.equal((await notes.read({ path: 'vault/.claude/CLAUDE.md' })).text, 'rules')
+  await assert.rejects(notes.edit({ path: 'vault/.claude/CLAUDE.md', old_text: 'rules', new_text: 'x' }), /Read only/)
+  await assert.rejects(notes.create({ path: 'vault/.claude/new.md', text: 'x' }), /Read only/)
+})
+
+test('takes `unhide` from the config file', async () => {
+  const file = join(root, 'airi-md-memory.json')
+  await writeFile(file, JSON.stringify({ unhide: ['Firmware/.claude'] }))
+  assert.deepEqual((await loadConfig(file)).unhide, ['Firmware/.claude'])
+  await writeFile(file, JSON.stringify({ unhide: '.claude' }))
+  await assert.rejects(loadConfig(file), /"unhide".*must be a list/)
+})
+
 test('leaves skipped folders out when the case of a name differs', { skip: process.platform !== 'win32' }, async () => {
   notes = await openNotes({ root, instructions: [], writable: [], skip: ['vault/raw'] })
   assert.deepEqual((await notes.search({ query: 'trains', folder: 'VAULT' })).results, [])

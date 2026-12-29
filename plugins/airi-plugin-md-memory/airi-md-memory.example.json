@@ -3,6 +3,7 @@
   "instructions": ["CLAUDE.md", "SOUL.md", "vault/MEMORY.md"],
   "recent": { "folder": "vault/wiki/daily", "count": 2 },
   "writable": ["vault/MEMORY.md", "vault/wiki"],
-  "skip": ["vault/raw", "Firmware/External"],
+  "skip": ["vault/raw", "Firmware/External", "Firmware/.claude/worktrees"],
+  "unhide": ["Firmware/.claude"],
   "reference": { "vault/Meta": "../path/to/Meta", "Firmware": "../path/to/firmware" }
 }

@@ -23,6 +23,7 @@ AIRI copies the folder on import, to `extensions/v1/airi-plugin-md-memory/` in i
 | `writable` | The notes and folders the character may change. Everything else in `root` is read only |
 | `reference` | Folders outside `root` to read, never change: the name each has in the notes folder, and where it is. A real folder of that name is hidden. Listing or searching everything leaves them out. A code project goes here |
 | `skip` | Folders to leave out when the character lists or searches a folder above them, such as originals that a note sums up. A folder in a reference folder starts with its name there, such as `Firmware/External`. The character can still name a skipped folder to look in it |
+| `unhide` | Folders to read although their names start with a dot, such as `Firmware/.claude`. They are read only. Listing or searching a folder above leaves them out, as with `skip` |
 
 ## Tools
 
@@ -40,7 +41,7 @@ AIRI copies the folder on import, to `extensions/v1/airi-plugin-md-memory/` in i
 - **The instructions and tools reach every character in AIRI,** not only the one the folder is for. AIRI has no per-character setting for extensions.
 - **The instructions are read when AIRI starts.** A memory saved later is in the file, and the character is told to read it again.
 - **`edit_note` can remove text.** There is no tool to delete a note, but only version control brings back an edited one.
-- **Names starting with a dot are out of reach,** such as `.git` and `.obsidian`, and so is any link that leads out of `root`.
+- **Names starting with a dot are out of reach,** such as `.git` and `.obsidian`, unless `unhide` lists the folder. A link that leads out of `root` or its reference folder is out of reach too.
 - **It relies on AIRI's unpublished extension API,** which can change between versions. Built for 0.16.0; 0.17.0 loads it unchanged.
 
 ## The MCP Setup, for Later

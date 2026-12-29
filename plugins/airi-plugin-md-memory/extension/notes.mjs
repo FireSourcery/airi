@@ -52,6 +52,7 @@ export async function loadConfig(file) {
     instructions: list('instructions'),
     writable: list('writable'),
     skip: list('skip'),
+    unhide: list('unhide'),
     recent,
     reference: Object.fromEntries(Object.entries(reference).map(([name, folder]) => [name, resolve(dirname(file), folder)])),
   }
@@ -96,6 +97,15 @@ export async function openNotes(config) {
   // the build output and outside libraries of a code project.
   const skipped = (config.skip ?? []).map(name => place(name).path)
 
+  // Names that start with a dot are out of reach, except these folders. Each is read only, and left out like a skipped one.
+  const unhidden = (config.unhide ?? []).map(name => place(name).path)
+
+  /** The part of a path in `base` that starts with a dot, and that `allowed` does not hold. */
+  function hiddenPart(base, path, allowed = []) {
+    const parts = relative(base, path).split(sep)
+    return parts.find((part, index) => part.startsWith('.') && !allowed.some(folder => isSame(folder, join(base, ...parts.slice(0, index + 1)))))
+  }
+
   const slashed = path => relative(root, path).split(sep).join('/')
   /** The name the model sees for a file on disk. */
   const nameOf = (path) => {
@@ -112,7 +122,7 @@ export async function openNotes(config) {
       throw new Error(`Outside the notes folder: ${input}`)
     // `:` names an alternate data stream on Windows, and Windows drops a trailing dot or space, so the checked name
     // would differ from the opened one.
-    if (nameOf(path).split('/').some(part => part.startsWith('.') || /[:*?"<>|]|[. ]$/.test(part)))
+    if (hiddenPart(base, path, unhidden) || nameOf(path).split('/').some(part => /[:*?"<>|]|[. ]$/.test(part)))
       throw new Error(`This path is not allowed: ${input}`)
     let existing = path
     for (;;) {
@@ -137,7 +147,7 @@ export async function openNotes(config) {
 
   async function writablePath(input) {
     const { path, base, real } = await locate(input)
-    if (base !== root || !writable.some(allowed => inside(allowed, path) && inside(allowed, real)))
+    if (base !== root || hiddenPart(base, path) || !writable.some(allowed => inside(allowed, path) && inside(allowed, real)))
       throw new Error(`Read only: ${nameOf(path)}. You can write to: ${writable.map(nameOf).join(', ')}.`)
     if (!/\.md$/i.test(path))
       throw new Error('Notes are Markdown files: end the name in .md.')
@@ -232,7 +242,7 @@ export async function openNotes(config) {
     /** Folders outside the notes folder, read only. */
     references: references.map(({ at }) => slashed(at)),
     /** What listing or searching a folder above leaves out. Naming one of these folders looks in it. */
-    leftOut: [...references.map(({ at }) => slashed(at)), ...skipped.map(nameOf)],
+    leftOut: [...references.map(({ at }) => slashed(at)), ...[...skipped, ...unhidden].map(nameOf)],
 
     async read({ path, start }) {
       const file = await readablePath(path)

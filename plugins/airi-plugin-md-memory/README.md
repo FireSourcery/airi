@@ -1,6 +1,6 @@
 # airi-plugin-md-memory
 
-An extension for the [AIRI](https://github.com/moeru-ai/airi) desktop app that gives a character a folder of Markdown notes: its instruction files go into every chat, and it gets tools to read, search and write notes. It does for an AIRI character what `CLAUDE.md` and the file tools do for Claude Code. AIRI 0.16 connects outside MCP servers but doesn't offer their tools to the character ([moeru-ai/airi#2778](https://github.com/moeru-ai/airi/issues/2778)); an extension's tools do reach it.
+An extension for the [AIRI](https://github.com/moeru-ai/airi) desktop app that gives a character a folder of Markdown notes: its instruction files go into every chat, and it gets tools to read, search and write notes, and to read source code. It does for an AIRI character what `CLAUDE.md` and the file tools do for Claude Code. AIRI 0.16 connects outside MCP servers but doesn't offer their tools to the character ([moeru-ai/airi#2778](https://github.com/moeru-ai/airi/issues/2778)); an extension's tools do reach it.
 
 ## Install
 
@@ -21,20 +21,22 @@ AIRI copies the folder on import, to `extensions/v1/airi-plugin-md-memory/` in i
 | `instructions` | Files sent with every chat message, in order. HTML comments and frontmatter are left out. 40,000 characters at most |
 | `recent` | A folder of dated notes, `YYYY-MM-DD….md`, and how many of the newest to send after the instructions. A long one is cut to its last 8,000 characters |
 | `writable` | The notes and folders the character may change. Everything else in `root` is read only |
-| `reference` | Folders outside `root` to read, never change: the name each has in the notes folder, and where it is. A real folder of that name is hidden. Listing or searching everything leaves them out |
-| `skip` | Folders in `root` that listing or searching everything also leaves out, such as originals that a note sums up. The character can still name one to look in it |
+| `reference` | Folders outside `root` to read, never change: the name each has in the notes folder, and where it is. A real folder of that name is hidden. Listing or searching everything leaves them out. A code project goes here |
+| `skip` | Folders to leave out when the character lists or searches a folder above them, such as originals that a note sums up. A folder in a reference folder starts with its name there, such as `Firmware/External`. The character can still name a skipped folder to look in it |
 
 ## Tools
 
 | Tool | Does |
 |---|---|
-| `read_note`, `list_notes`, `search_notes` | Reads anything in `root` that is `.md`, `.txt`, `.base` or `.json` |
+| `read_note`, `list_notes`, `search_notes` | Reads the notes (`.md`, `.txt`, `.base`, `.json`) and the source code files in `root` and the reference folders. `READABLE` in [notes.mjs](extension/notes.mjs) lists every file type |
 | `create_note` | Creates a note; never overwrites one |
 | `add_to_note` | Adds text at the end of a note or of one section |
 | `edit_note` | Replaces one piece of text that appears once |
 
 ## Limits
 
+- **Source code is read only.** The tools that write accept only `.md` files, in the `writable` folders.
+- **`skip` does not block reading.** If a folder must stay private, keep it out of `root` and the reference folders.
 - **The instructions and tools reach every character in AIRI,** not only the one the folder is for. AIRI has no per-character setting for extensions.
 - **The instructions are read when AIRI starts.** A memory saved later is in the file, and the character is told to read it again.
 - **`edit_note` can remove text.** There is no tool to delete a note, but only version control brings back an edited one.

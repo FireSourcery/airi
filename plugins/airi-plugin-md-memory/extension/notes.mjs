@@ -2,9 +2,19 @@
 // Every path from the model is checked here, on its text and again on the real path behind links.
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-const READABLE = /\.(md|txt|base|json)$/i
+// An allow list, so binaries and key files such as .pem stay unreadable.
+const READABLE = new Set(`
+  md txt base json
+  c h cc cpp cxx hh hpp hxx ino s asm ld lds icf scf svd
+  js mjs cjs jsx ts mts cts tsx vue svelte astro html css scss less
+  py pyi rb lua pl r jl m php sql graphql proto
+  java kt kts groovy gradle scala cs fs vb go rs zig swift dart ex exs erl hs ml clj
+  glsl vert frag hlsl wgsl v sv vhd vhdl
+  sh bash zsh ps1 psm1 bat cmd cmake mk toml yaml yml xml ini cfg
+  makefile dockerfile
+`.trim().split(/\s+/))
 const MAX_READ_CHARS = 40_000
 const MAX_WRITE_CHARS = 100_000
 const MAX_INSTRUCTION_CHARS = 40_000
@@ -17,6 +27,9 @@ const inside = (base, path) => {
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
 }
 const isMissing = error => error?.code === 'ENOENT' || error?.code === 'ENOTDIR'
+/** By the extension, or by the whole name when there is none, such as Makefile. */
+const isReadable = path => READABLE.has((extname(path).slice(1) || basename(path)).toLowerCase())
+const isSame = (one, other) => relative(one, other) === ''
 const toLf = text => text.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
 
 /** Reads the instance's config. Relative paths in it start at the config file's own folder. */
@@ -70,8 +83,18 @@ export async function openNotes(config) {
     }
   }
 
-  // Folders that listing or searching everything leaves out, such as originals that a note already sums up.
-  const skipped = (config.skip ?? []).map(path => resolve(root, path))
+  /** Where a named path is on disk, and `base`, the folder that must hold it. */
+  function place(name) {
+    const path = resolve(root, name)
+    const reference = references.find(({ at, dir }) => inside(at, path) || inside(dir, path))
+    if (!reference)
+      return { path, base: root }
+    return { path: inside(reference.at, path) ? join(reference.dir, relative(reference.at, path)) : path, base: reference.dir }
+  }
+
+  // Folders that listing or searching a folder above them leaves out, such as originals that a note already sums up, or
+  // the build output and outside libraries of a code project.
+  const skipped = (config.skip ?? []).map(name => place(name).path)
 
   const slashed = path => relative(root, path).split(sep).join('/')
   /** The name the model sees for a file on disk. */
@@ -84,13 +107,7 @@ export async function openNotes(config) {
   async function locate(input) {
     if (typeof input !== 'string' || !input.trim())
       throw new Error('Give a path, such as vault/MEMORY.md.')
-    let path = resolve(root, input.trim())
-    let base = root
-    const reference = references.find(({ at, dir }) => inside(at, path) || inside(dir, path))
-    if (reference) {
-      base = reference.dir
-      path = inside(reference.at, path) ? join(base, relative(reference.at, path)) : path
-    }
+    const { path, base } = place(input.trim())
     if (!inside(base, path))
       throw new Error(`Outside the notes folder: ${input}`)
     // `:` names an alternate data stream on Windows, and Windows drops a trailing dot or space, so the checked name
@@ -128,13 +145,13 @@ export async function openNotes(config) {
   }
 
   async function readText(path) {
-    if (!READABLE.test(path))
-      throw new Error(`Not a text note: ${nameOf(path)}`)
+    if (!isReadable(path))
+      throw new Error(`Not a text or source code file: ${nameOf(path)}`)
     try {
       return await readFile(path, 'utf8')
     }
     catch (error) {
-      throw isMissing(error) ? new Error(`There is no note at ${nameOf(path)}.`) : error
+      throw isMissing(error) ? new Error(`There is no file at ${nameOf(path)}.`) : error
     }
   }
 
@@ -172,11 +189,11 @@ export async function openNotes(config) {
       if (entry.name.startsWith('.'))
         continue
       const path = join(folder, entry.name)
-      if (references.some(({ at }) => at === path) || skipped.includes(path))
+      if (references.some(({ at }) => isSame(at, path)) || skipped.some(folder => isSame(folder, path)))
         continue
       if (entry.isDirectory())
         found.push(...await files(path))
-      else if (entry.isFile() && READABLE.test(entry.name))
+      else if (entry.isFile() && isReadable(entry.name))
         found.push(path)
     }
     return found
@@ -214,8 +231,8 @@ export async function openNotes(config) {
   return {
     /** Folders outside the notes folder, read only. */
     references: references.map(({ at }) => slashed(at)),
-    /** What listing or searching everything leaves out. Naming one of these folders looks in it. */
-    leftOut: [...references.map(({ at }) => at), ...skipped].map(slashed),
+    /** What listing or searching a folder above leaves out. Naming one of these folders looks in it. */
+    leftOut: [...references.map(({ at }) => slashed(at)), ...skipped.map(nameOf)],
 
     async read({ path, start }) {
       const file = await readablePath(path)

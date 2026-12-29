@@ -146,6 +146,43 @@ test('leaves skipped folders out until one is named', async () => {
   assert.equal((await notes.read({ path: 'vault/raw/me.md' })).text, 'Likes trains')
 })
 
+test('reads, lists and finds source code, and changes none of it', async () => {
+  const code = join(base, 'code')
+  await mkdir(join(code, 'src'), { recursive: true })
+  await writeFile(join(code, 'src/Motor.C'), 'void foc_update(void) {}\n')
+  await writeFile(join(code, 'Makefile'), 'all: foc_update\n')
+  await writeFile(join(code, 'server.pem'), 'foc_update')
+  await writeFile(join(code, 'motor.hex'), 'foc_update')
+  await writeFile(join(root, 'vault/wiki/tool.py'), 'print(1)\n')
+  notes = await openNotes({ root, instructions: [], writable: ['vault/wiki'], reference: { Firmware: code } })
+  const found = ['Firmware/Makefile', 'Firmware/src/Motor.C']
+  assert.deepEqual((await notes.list({ folder: 'Firmware' })).notes, found)
+  assert.deepEqual((await notes.search({ query: 'foc_update', folder: 'Firmware' })).results.map(r => r.path), found)
+  assert.equal((await notes.read({ path: 'Firmware/src/Motor.C' })).text, 'void foc_update(void) {}\n')
+  for (const path of ['Firmware/server.pem', 'Firmware/motor.hex'])
+    await assert.rejects(notes.read({ path }), /Not a text or source code file/, path)
+  await assert.rejects(notes.edit({ path: 'vault/wiki/tool.py', old_text: '1', new_text: '2' }), /end the name in \.md/)
+  await assert.rejects(notes.edit({ path: 'Firmware/src/Motor.C', old_text: 'void', new_text: 'int' }), /Read only/)
+})
+
+test('leaves skipped folders of a reference folder out until one is named', async () => {
+  const code = join(base, 'code')
+  await mkdir(join(code, 'src'), { recursive: true })
+  await mkdir(join(code, 'External/sdk'), { recursive: true })
+  await writeFile(join(code, 'src/main.c'), 'int main(void)')
+  await writeFile(join(code, 'External/sdk/main.c'), 'int main(void)')
+  notes = await openNotes({ root, instructions: [], writable: [], reference: { Firmware: code }, skip: ['Firmware/External'] })
+  assert.deepEqual(notes.leftOut, ['Firmware', 'Firmware/External'])
+  assert.deepEqual((await notes.list({ folder: 'Firmware' })).notes, ['Firmware/src/main.c'])
+  assert.deepEqual((await notes.search({ query: 'main', folder: 'Firmware' })).results.map(r => r.path), ['Firmware/src/main.c'])
+  assert.deepEqual((await notes.list({ folder: 'Firmware/External' })).notes, ['Firmware/External/sdk/main.c'])
+})
+
+test('leaves skipped folders out when the case of a name differs', { skip: process.platform !== 'win32' }, async () => {
+  notes = await openNotes({ root, instructions: [], writable: [], skip: ['vault/raw'] })
+  assert.deepEqual((await notes.search({ query: 'trains', folder: 'VAULT' })).results, [])
+})
+
 test('rejects a config that makes everything writable', async () => {
   await assert.rejects(openNotes({ root, instructions: [], writable: ['.'] }), /not the folder itself/)
   await assert.rejects(openNotes({ root, instructions: [], writable: ['..'] }), /inside/)

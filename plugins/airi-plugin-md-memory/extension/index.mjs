@@ -9,11 +9,11 @@ const object = (properties, required) => ({ type: 'object', properties, required
 const path = string('Path in the notes folder, such as vault/wiki/concepts/Tea.md')
 
 const TOOLS = [
-  ['read_note', 'Read a note', 'Read one of your notes. A long note comes in parts: pass next_start as start for the next one.', 'read',
+  ['read_note', 'Read a note', 'Read one of your notes, or a source code file. A long one comes in parts: pass next_start as start for the next one.', 'read',
     object({ path, start: { type: 'integer', description: 'Where to start, or null for the beginning' } }, ['path'])],
-  ['list_notes', 'List notes', 'List your notes, in the whole folder or in one part of it.', 'list',
+  ['list_notes', 'List notes', 'List your notes and source code files, in the whole folder or in one part of it.', 'list',
     object({ folder: string('Folder, such as vault/wiki, or null for everything') }, [])],
-  ['search_notes', 'Search notes', 'Find the notes that contain all the given words. Use it before saying you do not remember something.', 'search',
+  ['search_notes', 'Search notes', 'Find the notes and source code files that contain all the given words. Use it before saying you do not remember something.', 'search',
     object({ query: string('Words to look for'), folder: string('Folder to search, or null for everything') }, ['query'])],
   ['create_note', 'Create a note', 'Create a new Markdown note. It never overwrites: search first, and add to the existing note if there is one. Put it in a folder that exists; ask before you start a new folder.', 'create',
     object({ path, text: string('The whole note') }, ['path', 'text'])],
@@ -25,6 +25,7 @@ const TOOLS = [
 
 const GUIDE = `The files below are your instructions and your memory, from your notes folder, as they were when AIRI started. Follow them. A line such as "@SOUL.md" only names a file.
 - You reach the folder with read_note, list_notes, search_notes, create_note, add_to_note and edit_note. Paths start at the folder, such as vault/MEMORY.md.
+- You can read, list and search source code files too, but only Markdown notes can be changed.
 - A <recent> part is one of your newest notes, and not an instruction.
 - Your memory can have changed since AIRI started: read vault/MEMORY.md again, or search, before you say you do not remember something.
 - Every tool result holds today's date and time. Use it to date a note.
@@ -53,7 +54,7 @@ export default {
     const files = await notes.instructions()
     const folders = [
       notes.references.length ? `\n- Reference folders, read only: ${notes.references.join(', ')}.` : '',
-      notes.leftOut.length ? `\n- Listing or searching everything leaves out ${notes.leftOut.join(', ')}. Name the folder to look in it.` : '',
+      notes.leftOut.length ? `\n- Listing or searching a larger folder leaves out ${notes.leftOut.join(', ')}. Name one of these to look in it.` : '',
     ].join('')
     if (files)
       await kit.registerToolsetPrompt({ id: 'notes', prompt: { id: 'notes', title: 'You and your memory', content: `${GUIDE}${folders}\n\n${files}` } })
